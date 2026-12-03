@@ -19,6 +19,8 @@ function toResponse(b) {
       positionY: b.image_position_y ?? IMAGE_ADJUSTMENT_DEFAULTS.positionY,
       scale: b.image_scale == null ? IMAGE_ADJUSTMENT_DEFAULTS.scale : Number(b.image_scale),
     },
+    // Kegelapan overlay (0-100). Banner lama / kolom belum termigrasi -> 0 (tanpa overlay).
+    overlayOpacity: b.overlay_opacity == null ? 0 : clamp(Math.round(Number(b.overlay_opacity)) || 0, 0, 100),
     brand: {
       name: b.brand_name,
       logoUrl: b.brand_logo_url,
@@ -165,6 +167,8 @@ function buildFieldsFromPayload(payload) {
     image_position_x: clampedNum("imagePositionX", 0, 100, 0),
     image_position_y: clampedNum("imagePositionY", 0, 100, 0),
     image_scale: clampedNum("imageScale", 1, 3, 2),
+    // Dark overlay (peredup background), integer 0-100.
+    overlay_opacity: clampedNum("overlayOpacity", 0, 100, 0),
     is_active: bool("isActive"),
     sort_order: num("sortOrder"),
     // Produk tujuan Hero Banner. "" (dikosongkan admin) -> null (hapus tujuan).

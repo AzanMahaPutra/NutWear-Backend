@@ -46,6 +46,9 @@ const optionalFields = [
   body("imagePositionY").optional({ checkFalsy: true }).isFloat({ min: 0, max: 100 }).withMessage("Posisi Y gambar harus 0-100"),
   body("imageScale").optional({ checkFalsy: true }).isFloat({ min: 1, max: 3 }).withMessage("Zoom gambar harus 1-3"),
 
+  // Dark overlay (peredup background): integer 0-100 (%). "0" (string) valid = tanpa overlay.
+  body("overlayOpacity").optional({ checkFalsy: true }).isInt({ min: 0, max: 100 }).withMessage("Kegelapan overlay harus 0-100"),
+
   body("isActive").optional({ checkFalsy: true }).isBoolean(),
   body("sortOrder").optional({ checkFalsy: true }).isInt(),
   body("removeBrandLogo").optional({ checkFalsy: true }).isBoolean(),

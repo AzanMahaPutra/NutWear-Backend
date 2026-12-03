@@ -30,16 +30,42 @@ async function getNextSortOrder() {
   return data ? data.sort_order + 1 : 0;
 }
 
+// Kolom opsional hasil migrasi belakangan. Kalau migrasi belum dijalankan, simpan
+// tetap berhasil tanpa kolom tersebut (fallback) — bukan error 500.
+const OPTIONAL_COLUMNS = ["overlay_opacity"];
+
+function missingOptionalColumn(error, fields) {
+  const msg = error?.message || "";
+  return OPTIONAL_COLUMNS.find((col) => col in fields && msg.includes(col));
+}
+
+function withoutColumn(fields, col) {
+  const { [col]: _omit, ...rest } = fields;
+  return rest;
+}
+
 async function create(fields) {
-  const { data, error } = await supabase.from("banners").insert(fields).select(BANNER_SELECT).single();
-  if (error) throw new AppError(error.message, 500);
-  return data;
+  let payload = fields;
+  for (;;) {
+    const { data, error } = await supabase.from("banners").insert(payload).select(BANNER_SELECT).single();
+    if (!error) return data;
+    const col = missingOptionalColumn(error, payload);
+    if (!col) throw new AppError(error.message, 500);
+    payload = withoutColumn(payload, col);
+  }
 }
 
 async function updateById(id, fields) {
-  const { data, error } = await supabase.from("banners").update(fields).eq("id", id).select(BANNER_SELECT).maybeSingle();
-  if (error) throw new AppError(error.message, 500);
-  return data;
+  let payload = fields;
+  for (;;) {
+    // Update kosong (semua field opsional terbuang) -> cukup kembalikan data saat ini.
+    if (Object.keys(payload).length === 0) return findById(id);
+    const { data, error } = await supabase.from("banners").update(payload).eq("id", id).select(BANNER_SELECT).maybeSingle();
+    if (!error) return data;
+    const col = missingOptionalColumn(error, payload);
+    if (!col) throw new AppError(error.message, 500);
+    payload = withoutColumn(payload, col);
+  }
 }
 
 async function deleteById(id) {
