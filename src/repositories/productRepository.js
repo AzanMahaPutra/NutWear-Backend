@@ -133,6 +133,25 @@ async function findColorImage(productId, warna) {
   return data;
 }
 
+/**
+ * Simpan urutan akhir galeri umum produk secara atomik lewat fungsi Postgres
+ * `reorder_product_images` (satu transaksi: validasi id + sort_order = posisi array).
+ * Hanya kolom sort_order yang berubah. Lihat
+ * database/migrations/20261112_add_product_image_reorder_function.sql.
+ */
+async function reorderGalleryImages(productId, orderedIds) {
+  const { error } = await supabase.rpc("reorder_product_images", { p_product_id: productId, p_ids: orderedIds });
+  if (!error) return true;
+
+  const msg = error.message || "";
+  if (msg.includes("REORDER_EMPTY") || msg.includes("REORDER_DUPLICATE")) throw new AppError("Daftar urutan tidak valid", 400);
+  // Id bukan foto galeri produk ini (mis. baru dihapus admin lain) atau daftar tidak lengkap
+  // sama-sama berarti "daftar di klien sudah usang" -> 409 supaya UI memuat ulang.
+  if (msg.includes("REORDER_UNKNOWN_ID") || msg.includes("REORDER_STALE"))
+    throw new AppError("Galeri sudah berubah di server. Muat ulang produk lalu atur urutan lagi.", 409);
+  throw new AppError(error.message, 500);
+}
+
 async function deleteImage(imageId) {
   const { error } = await supabase.from("product_images").delete().eq("id", imageId);
   if (error) throw new AppError(error.message, 500);
@@ -438,6 +457,7 @@ module.exports = {
   findImageWithProduct,
   findColorImage,
   deleteImage,
+  reorderGalleryImages,
   addFeature,
   findFeatureById,
   findFeaturesByProductId,

@@ -1,4 +1,4 @@
-const { body } = require("express-validator");
+const { body, param } = require("express-validator");
 
 const productValidator = [
   body("namaProduk").trim().isLength({ min: 3 }).withMessage("Nama produk minimal 3 karakter"),
@@ -66,7 +66,22 @@ const pairValidator = [body("sku").trim().notEmpty().withMessage("SKU wajib diis
 /** UPDATE 3 — Pasangan Produk per Foto Gallery: dipasangkan lewat pilihan produk (dropdown searchable), bukan SKU. */
 const imagePairValidator = [body("productId").isUUID().withMessage("Produk pasangan wajib dipilih")];
 
+/**
+ * Urutan galeri umum produk. Body: { orderedIds: string[] } — SEMUA id foto galeri dalam
+ * urutan akhir. Di sini hanya cek bentuk + keunikan; kepemilikan id & kelengkapan daftar
+ * dicek atomik di database (fungsi reorder_product_images).
+ */
+const imageReorderValidator = [
+  param("id").isUUID().withMessage("Produk tidak valid"),
+  body("orderedIds").isArray({ min: 1, max: 200 }).withMessage("Daftar urutan wajib berupa array (maks. 200 item)"),
+  body("orderedIds.*").isUUID().withMessage("Id pada daftar urutan tidak valid"),
+  body("orderedIds")
+    .custom((ids) => !Array.isArray(ids) || new Set(ids).size === ids.length)
+    .withMessage("Daftar urutan berisi id ganda"),
+];
+
 module.exports = {
+  imageReorderValidator,
   productValidator,
   variantValidator,
   variantUpdateValidator,

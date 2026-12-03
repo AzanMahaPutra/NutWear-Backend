@@ -21,6 +21,19 @@ function normalizeGenders(genders) {
   return unique;
 }
 
+/**
+ * Urutan foto produk: sort_order naik. Kalau sort_order sama, foto GALERI UMUM (tanpa warna)
+ * didahulukan dari foto utama per warna. Foto warna diunggah dengan sort_order 0 (sama dengan
+ * foto galeri pertama), jadi tanpa tie-break ini "cover" (images[0], dipakai Card Produk, Navbar,
+ * dan meta halaman detail) bisa berupa foto warna secara acak dan tidak mengikuti urutan galeri
+ * yang diatur admin lewat drag & drop. Sort stabil, jadi foto dengan kunci sama tetap berurutan.
+ */
+function compareProductImages(a, b) {
+  const bySort = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+  if (bySort !== 0) return bySort;
+  return (a.warna ? 1 : 0) - (b.warna ? 1 : 0);
+}
+
 function toResponse(product) {
   return {
     id: product.id,
@@ -52,7 +65,7 @@ function toResponse(product) {
     shippingReturnInfo: product.shipping_return_info ?? null,
     productionInfo: product.production_info ?? null,
     images: (product.product_images || [])
-      .sort((a, b) => a.sort_order - b.sort_order)
+      .sort(compareProductImages)
       .map((img) => ({
         id: img.id,
         imageUrl: img.image_url,
@@ -265,6 +278,21 @@ async function addProductImage(productId, { imageUrl, imagePath, sortOrder = 0, 
   return productRepository.addImage(productId, { imageUrl, imagePath, sortOrder, warna });
 }
 
+/**
+ * Simpan urutan galeri umum (foto tanpa warna). `orderedIds` = SEMUA foto galeri
+ * produk dalam urutan akhir. Foto utama per warna tidak ikut berubah. Mengembalikan
+ * seluruh `images` produk (bentuk sama dengan Product API) supaya UI bisa sinkron.
+ */
+async function reorderProductImages(productId, orderedIds) {
+  const existing = await productRepository.findById(productId);
+  if (!existing) throw new AppError("Produk tidak ditemukan", 404);
+  await productRepository.reorderGalleryImages(productId, orderedIds);
+  // Hanya `images` yang dikembalikan, jadi tidak perlu menghitung rating/terjual lagi.
+  const fresh = await productRepository.findById(productId);
+  if (!fresh) throw new AppError("Produk tidak ditemukan", 404);
+  return toResponse(fresh).images;
+}
+
 async function removeProductImage(imageId) {
   const existing = await productRepository.findImageById(imageId);
   if (!existing) throw new AppError("Gambar tidak ditemukan", 404);
@@ -461,6 +489,7 @@ async function getBestsellerProducts(limit = 12) {
 
 module.exports = {
   toResponse,
+  compareProductImages,
   getProducts,
   getBestsellerProducts,
   getProductById,
@@ -469,6 +498,7 @@ module.exports = {
   updateProduct,
   deleteProduct,
   addProductImage,
+  reorderProductImages,
   removeProductImage,
   addProductFeature,
   updateProductFeature,

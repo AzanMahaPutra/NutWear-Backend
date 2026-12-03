@@ -49,7 +49,7 @@ const ADMIN_ENDPOINTS = [
   ["DELETE", `/orders/${U}`], ["PATCH", `/orders/${U}/status`],
   ["POST", "/products"], ["PUT", `/products/${U}`], ["DELETE", `/products/${U}`],
   ["POST", `/products/${U}/variants`], ["PUT", `/products/variants/${U}`], ["DELETE", `/products/variants/${U}`],
-  ["POST", `/products/${U}/images`], ["DELETE", `/products/images/${U}`],
+  ["POST", `/products/${U}/images`], ["PATCH", `/products/${U}/images/reorder`], ["DELETE", `/products/images/${U}`],
   ["POST", `/products/${U}/features`], ["PUT", `/products/features/${U}`], ["DELETE", `/products/features/${U}`],
   ["POST", `/products/${U}/pairs`], ["DELETE", `/products/${U}/pairs/${U}`],
   ["POST", `/products/images/${U}/pairs`], ["DELETE", `/products/images/${U}/pairs/${U}`],

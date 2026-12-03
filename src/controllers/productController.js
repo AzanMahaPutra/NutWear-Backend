@@ -84,6 +84,13 @@ const uploadImage = asyncHandler(async (req, res) => {
   return successResponse(res, { statusCode: 201, message: "Gambar produk berhasil diupload", data: image });
 });
 
+// Drag & drop urutan galeri umum. Format & keunikan id divalidasi di validator; kepemilikan id
+// (foto galeri produk ini) dan kelengkapan daftar divalidasi atomik di database.
+const reorderImages = asyncHandler(async (req, res) => {
+  const images = await productService.reorderProductImages(req.params.id, req.body.orderedIds);
+  return successResponse(res, { message: "Urutan galeri berhasil diperbarui", data: images });
+});
+
 const removeImage = asyncHandler(async (req, res) => {
   await productService.removeProductImage(req.params.imageId);
   return successResponse(res, { message: "Gambar produk berhasil dihapus" });
@@ -176,6 +183,7 @@ module.exports = {
   updateVariant,
   removeVariant,
   uploadImage,
+  reorderImages,
   removeImage,
   addFeature,
   updateFeature,

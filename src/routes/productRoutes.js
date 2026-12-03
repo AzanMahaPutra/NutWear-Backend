@@ -8,6 +8,7 @@ const {
   featureUpdateValidator,
   pairValidator,
   imagePairValidator,
+  imageReorderValidator,
 } = require("../validators/productValidator");
 const { handleValidation } = require("../middlewares/handleValidation");
 const { requireAuth, requireRole } = require("../middlewares/authMiddleware");
@@ -43,6 +44,14 @@ router.delete("/variants/:variantId", adminOnly, productController.removeVariant
 // Admin — Upload gambar produk (Multer -> Supabase Storage). Body bisa menyertakan
 // `warna` opsional: kalau diisi, ini upload/ganti "foto utama" khusus warna tsb.
 router.post("/:id/images", adminOnly, upload.single("image"), productController.uploadImage);
+// Admin — Urutan galeri umum (drag & drop). Hanya mengubah sort_order, tanpa upload ulang.
+router.patch(
+  "/:id/images/reorder",
+  adminOnly,
+  imageReorderValidator,
+  handleValidation,
+  productController.reorderImages
+);
 router.delete("/images/:imageId", adminOnly, productController.removeImage);
 
 // Admin — Fitur Produk dengan Gambar (UPDATE 4). Multer -> Supabase Storage, sama pola dengan foto produk.
