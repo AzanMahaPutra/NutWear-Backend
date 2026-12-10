@@ -9,8 +9,9 @@ function successResponse(res, { statusCode = 200, message = "Success", data = nu
   return res.status(statusCode).json(body);
 }
 
-function errorResponse(res, { statusCode = 500, message = "Terjadi kesalahan", errors = null }) {
+function errorResponse(res, { statusCode = 500, message = "Terjadi kesalahan", errors = null, code = null }) {
   const body = { success: false, message };
+  if (code) body.code = code;
   if (errors) body.errors = errors;
   return res.status(statusCode).json(body);
 }

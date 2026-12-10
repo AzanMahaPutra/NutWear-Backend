@@ -19,8 +19,20 @@ create table if not exists users (
   banned_reason text,
   banned_at timestamp,
   banned_by uuid references users(id),
+  is_verified boolean not null default true,
   created_at timestamp not null default now(),
   updated_at timestamp not null default now()
+);
+
+-- 1b. email_verification_otps (lihat migrations/20261210_add_email_verification_otp.sql)
+create table if not exists email_verification_otps (
+  email varchar(100) primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  last_sent_at timestamptz not null default now(),
+  attempts integer not null default 0,
+  created_at timestamptz not null default now()
 );
 
 -- 2. user_addresses

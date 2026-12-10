@@ -115,8 +115,9 @@ async function findAllCustomerIds() {
  * kolom `provider = 'email'` dan `avatar_url = null` (lihat migration
  * 20260727_add_user_google_oauth_fields.sql) — Register lama tidak berubah.
  */
-async function create({ id, namaLengkap, email, noHp, role = "customer", provider, avatarUrl }) {
+async function create({ id, namaLengkap, email, noHp, role = "customer", provider, avatarUrl, isVerified }) {
   const payload = { id, nama_lengkap: namaLengkap, email, no_hp: noHp, role };
+  if (typeof isVerified === "boolean") payload.is_verified = isVerified;
   if (provider) payload.provider = provider;
   if (avatarUrl) payload.avatar_url = avatarUrl;
 

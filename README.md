@@ -13,7 +13,7 @@ Server berjalan di `http://localhost:4000`, semua endpoint di-prefix `/api/v1`.
 
 | Modul | Endpoint utama |
 |---|---|
-| Authentication | `POST /auth/register`, `/login`, `/refresh`, `/logout`, `GET /auth/me` |
+| Authentication | `POST /auth/register`, `/login`, `/refresh`, `/logout`, `GET /auth/me` |`    
 | User Profile | `GET/PUT /users/me/profile` |
 | Address | `GET/POST /users/me/addresses`, `PUT/DELETE /users/me/addresses/:id`, `PATCH .../default` |
 | Category | `GET /categories`, admin CRUD |

@@ -1,5 +1,6 @@
 const { supabase, supabaseAuth } = require("../config/supabase");
 const userRepository = require("../repositories/userRepository");
+const emailVerificationService = require("./emailVerificationService");
 const { AppError } = require("../utils/AppError");
 const env = require("../config/env");
 const logger = require("../utils/logger");
@@ -17,6 +18,9 @@ const logger = require("../utils/logger");
  *      (nama_lengkap, no_hp, role) yang tidak disediakan Supabase Auth secara
  *      bawaan.
  */
+
+const EMAIL_NOT_VERIFIED_CODE = "EMAIL_NOT_VERIFIED";
+const EMAIL_NOT_VERIFIED_MESSAGE = "Email Anda belum diverifikasi. Silakan selesaikan verifikasi OTP terlebih dahulu.";
 
 function toSafeUser(profile) {
   return {
@@ -57,45 +61,90 @@ async function ensureProfile(authUser) {
   });
 }
 
-/**
- * Register — memakai Supabase Auth Admin API (`auth.admin.createUser`) supaya
- * password langsung disimpan & di-hash oleh Supabase, bukan oleh kode kita.
- * `email_confirm: true` supaya user tidak perlu konfirmasi email dulu sebelum
- * bisa login (mengikuti perilaku lama: bisa langsung Login setelah Register).
- * Kalau proyek ingin mewajibkan verifikasi email, ubah ini jadi `false` dan
- * aktifkan "Confirm email" di Supabase Dashboard → Authentication → Providers.
- *
- * TIDAK mengembalikan token/session (sama seperti perilaku lama secara efektif
- * — lihat authService.ts frontend: token hasil Register sengaja tidak pernah
- * dipakai, user selalu diarahkan ke halaman Login setelah daftar akun).
- */
-async function register({ namaLengkap, email, password, noHp }) {
+function normalizeEmail(email) {
+  return String(email).trim().toLowerCase();
+}
+
+function buildPendingResult(email, otpState) {
+  return {
+    email,
+    sent: otpState.sent,
+    expiresInSeconds: otpState.expiresInSeconds,
+    resendAvailableInSeconds: otpState.resendAvailableInSeconds,
+  };
+}
+
+async function refreshPendingRegistration(profile, { namaLengkap, password, noHp }) {
+  const { error } = await supabase.auth.admin.updateUserById(profile.id, {
+    password,
+    email_confirm: false,
+    user_metadata: { nama_lengkap: namaLengkap, no_hp: noHp },
+  });
+  if (error) {
+    logger.error("[authService] Supabase Auth admin.updateUserById gagal", { error: error.message });
+    throw new AppError("Gagal memperbarui data pendaftaran, silakan coba lagi", 500);
+  }
+  await userRepository.updateById(profile.id, { nama_lengkap: namaLengkap, no_hp: noHp });
+}
+
+async function createPendingRegistration({ namaLengkap, email, password, noHp }) {
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: { nama_lengkap: namaLengkap, no_hp: noHp },
   });
 
   if (error) {
-    // Supabase Auth mengembalikan pesan/kode spesifik untuk email yang sudah
-    // terdaftar — dipetakan ke pesan Indonesia yang sama seperti sebelumnya.
     if (error.status === 422 || /already been registered|already exists/i.test(error.message || "")) {
-      throw new AppError("Email sudah terdaftar", 409);
+      throw new AppError("Email sudah digunakan", 409);
     }
     logger.error("[authService] Supabase Auth admin.createUser gagal", { error: error.message });
     throw new AppError("Gagal mendaftarkan akun, silakan coba lagi", 500);
   }
 
-  const profile = await userRepository.create({
-    id: data.user.id,
-    namaLengkap,
-    email,
-    noHp,
-    role: "customer",
-  });
+  try {
+    return await userRepository.create({
+      id: data.user.id,
+      namaLengkap,
+      email,
+      noHp,
+      role: "customer",
+      isVerified: false,
+    });
+  } catch (err) {
+    await supabase.auth.admin.deleteUser(data.user.id).catch(() => {});
+    throw err;
+  }
+}
 
-  return { user: toSafeUser(profile) };
+async function register({ namaLengkap, email, password, noHp }) {
+  const normalizedEmail = normalizeEmail(email);
+  const existing = await userRepository.findByEmail(normalizedEmail);
+
+  if (existing && existing.is_verified !== false) {
+    throw new AppError("Email sudah digunakan", 409);
+  }
+
+  let profile = existing;
+  if (profile) {
+    await refreshPendingRegistration(profile, { namaLengkap, password, noHp });
+  } else {
+    profile = await createPendingRegistration({ namaLengkap, email: normalizedEmail, password, noHp });
+  }
+
+  const otpState = await emailVerificationService.issueOtp({ userId: profile.id, email: normalizedEmail });
+  return buildPendingResult(normalizedEmail, otpState);
+}
+
+async function verifyEmailOtp({ email, otp }) {
+  return emailVerificationService.verifyOtp({ email: normalizeEmail(email), code: otp });
+}
+
+async function resendEmailOtp(email) {
+  const normalizedEmail = normalizeEmail(email);
+  const otpState = await emailVerificationService.resendOtp(normalizedEmail);
+  return buildPendingResult(normalizedEmail, otpState);
 }
 
 /**
@@ -107,10 +156,17 @@ async function login({ email, password }) {
   const { data, error } = await supabaseAuth.auth.signInWithPassword({ email, password });
 
   if (error) {
+    if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || "")) {
+      throw new AppError(EMAIL_NOT_VERIFIED_MESSAGE, 403, null, EMAIL_NOT_VERIFIED_CODE);
+    }
     throw new AppError("Email atau password salah", 401);
   }
 
   const profile = await ensureProfile(data.user);
+
+  if (profile.is_verified === false) {
+    throw new AppError(EMAIL_NOT_VERIFIED_MESSAGE, 403, null, EMAIL_NOT_VERIFIED_CODE);
+  }
 
   return {
     user: toSafeUser(profile),
@@ -228,7 +284,10 @@ async function loginWithGoogle(accessToken) {
       role: "customer",
       provider: "google",
       avatarUrl: authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || null,
+      isVerified: true,
     });
+  } else if (profile.is_verified === false) {
+    profile = await emailVerificationService.activateByTrustedProvider(profile);
   }
 
   // UPDATE — Login Google & Banned User: BERBEDA dari Login Email & Password
@@ -244,4 +303,14 @@ async function loginWithGoogle(accessToken) {
   return { user: toSafeUser(profile) };
 }
 
-module.exports = { register, login, refresh, toSafeUser, ensureProfile, requestPasswordReset, loginWithGoogle };
+module.exports = {
+  register,
+  verifyEmailOtp,
+  resendEmailOtp,
+  login,
+  refresh,
+  toSafeUser,
+  ensureProfile,
+  requestPasswordReset,
+  loginWithGoogle,
+};

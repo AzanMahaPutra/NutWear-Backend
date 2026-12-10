@@ -32,6 +32,7 @@ function errorHandler(err, req, res, next) {
     statusCode,
     message,
     errors: err.errors || undefined,
+    code: err.isOperational ? err.code || undefined : undefined,
   });
 }
 

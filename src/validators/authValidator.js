@@ -10,6 +10,16 @@ const registerValidator = [
   body("noHp").optional().isMobilePhone("id-ID").withMessage("Nomor HP tidak valid"),
 ];
 
+const verifyOtpValidator = [
+  body("email").trim().isEmail().withMessage("Format email tidak valid"),
+  body("otp")
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage("Kode OTP harus 6 digit angka"),
+];
+
+const resendOtpValidator = [body("email").trim().isEmail().withMessage("Format email tidak valid")];
+
 const loginValidator = [
   body("email").trim().isEmail().withMessage("Format email tidak valid"),
   body("password").notEmpty().withMessage("Password wajib diisi"),
@@ -35,4 +45,10 @@ const googleLoginValidator = [
   body("refreshToken").optional().isString(),
 ];
 
-module.exports = { registerValidator, loginValidator, loginStatusValidator, forgotPasswordValidator, googleLoginValidator };
+module.exports = {
+  registerValidator,
+  verifyOtpValidator,
+  resendOtpValidator,
+  loginValidator, loginStatusValidator, forgotPasswordValidator,
+  googleLoginValidator,
+};

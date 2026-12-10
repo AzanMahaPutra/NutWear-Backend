@@ -123,4 +123,49 @@ async function sendPasswordResetEmail({ to, resetUrl, expiresMinutes }) {
   }
 }
 
-module.exports = { sendPasswordResetEmail };
+async function sendOtpEmail({ to, code, expiresMinutes }) {
+  const activeTransporter = getTransporter();
+
+  if (!activeTransporter) {
+    throw new Error(transporterError || "Transporter SMTP tidak tersedia");
+  }
+
+  const subject = "Kode Verifikasi Email — NutWear";
+  const text =
+    `Kode verifikasi NutWear Anda: ${code}\n\n` +
+    `Kode berlaku selama ${expiresMinutes} menit dan hanya dapat digunakan satu kali.\n` +
+    `Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak merasa mendaftar, abaikan email ini.`;
+  const html = `
+    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
+      <h2 style="color: #171717;">Verifikasi Email NutWear</h2>
+      <p>Masukkan kode berikut untuk menyelesaikan pendaftaran akun Anda:</p>
+      <p style="margin: 24px 0; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #171717;">${code}</p>
+      <p>Kode berlaku selama <strong>${expiresMinutes} menit</strong> dan hanya dapat digunakan satu kali.</p>
+      <p style="font-size: 12px; color: #737373;">
+        Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak merasa mendaftar, abaikan email ini.
+      </p>
+    </div>
+  `;
+
+  try {
+    const info = await activeTransporter.sendMail({
+      from: env.smtp.from || env.smtp.user,
+      to,
+      subject,
+      text,
+      html,
+    });
+    logger.info("[mailer] Email OTP verifikasi berhasil dikirim", { to, messageId: info.messageId });
+    return info;
+  } catch (err) {
+    logger.error("[mailer] Gagal mengirim email OTP verifikasi", {
+      to,
+      error: err.message,
+      code: err.code,
+      responseCode: err.responseCode,
+    });
+    throw err;
+  }
+}
+
+module.exports = { sendPasswordResetEmail, sendOtpEmail };

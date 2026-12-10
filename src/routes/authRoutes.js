@@ -2,6 +2,8 @@ const express = require("express");
 const authController = require("../controllers/authController");
 const {
   registerValidator,
+  verifyOtpValidator,
+  resendOtpValidator,
   loginValidator,
   loginStatusValidator,
   forgotPasswordValidator,
@@ -9,11 +11,13 @@ const {
 } = require("../validators/authValidator");
 const { handleValidation } = require("../middlewares/handleValidation");
 const { requireAuth } = require("../middlewares/authMiddleware");
-const { authLimiter, loginLimiters, loginStatusLimiter } = require("../middlewares/rateLimiter");
+const { authLimiter, otpLimiter, loginLimiters, loginStatusLimiter } = require("../middlewares/rateLimiter");
 
 const router = express.Router();
 
 router.post("/register", authLimiter, registerValidator, handleValidation, authController.register);
+router.post("/verify-otp", otpLimiter, verifyOtpValidator, handleValidation, authController.verifyOtp);
+router.post("/resend-otp", otpLimiter, resendOtpValidator, handleValidation, authController.resendOtp);
 // UPDATE #1 — /login memakai loginLimiters (batas + cooldown, store terpusat), bukan authLimiter
 // yang dipakai bersama register/google/forgot-password.
 router.post("/login", ...loginLimiters, loginValidator, handleValidation, authController.login);

@@ -11,16 +11,34 @@ const { getLoginBlockStatus } = require("../middlewares/rateLimiter");
 
 const register = asyncHandler(async (req, res) => {
   const { namaLengkap, email, password, noHp } = req.body;
-  // authService.register() TIDAK mengembalikan session/token — Supabase Auth
-  // Admin API (admin.createUser) memang tidak membuat session, sejalan dengan
-  // alur produk saat ini yang mengharuskan user Login ulang secara eksplisit
-  // setelah Register (lihat RegisterForm frontend: redirect ke /login).
-  const { user } = await authService.register({ namaLengkap, email, password, noHp });
+  const pending = await authService.register({ namaLengkap, email, password, noHp });
 
   return successResponse(res, {
     statusCode: 201,
-    message: "Registrasi berhasil",
-    data: { user },
+    message: "Kode verifikasi telah dikirim ke email Anda",
+    data: pending,
+  });
+});
+
+const verifyOtp = asyncHandler(async (req, res) => {
+  const { email, otp } = req.body;
+  const result = await authService.verifyEmailOtp({ email, otp });
+
+  return successResponse(res, {
+    message: "Email berhasil diverifikasi, silakan masuk",
+    data: result,
+  });
+});
+
+const resendOtp = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const pending = await authService.resendEmailOtp(email);
+
+  return successResponse(res, {
+    message: pending.sent
+      ? "Kode verifikasi baru telah dikirim ke email Anda"
+      : "Kode verifikasi belum dapat dikirim ulang, silakan tunggu beberapa saat",
+    data: pending,
   });
 });
 
@@ -109,4 +127,4 @@ const forgotPassword = asyncHandler(async (req, res) => {
 // frontend/services/authService.ts. Ini juga persis skema resmi yang
 // direkomendasikan dokumentasi Supabase Auth untuk alur Reset Password.
 
-module.exports = { register, login, loginStatus, googleLogin, refresh, logout, me, forgotPassword };
+module.exports = { register, verifyOtp, resendOtp, login, loginStatus, googleLogin, refresh, logout, me, forgotPassword };

@@ -23,6 +23,18 @@ const authLimiter = rateLimit({
   },
 });
 
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.nodeEnv === "test",
+  message: {
+    success: false,
+    message: "Terlalu banyak percobaan verifikasi. Silakan coba lagi dalam beberapa menit.",
+  },
+});
+
 // ---------------------------------------------------------------------------
 // UPDATE #1 — Rate limit /login: batas percobaan per window + cooldown.
 // UPDATE 11 — Cooldown 10 menit → 5 menit (300 detik); status blokir bisa ditanyakan ulang.
@@ -189,6 +201,7 @@ const loginStatusLimiter = rateLimit({
 
 module.exports = {
   authLimiter,
+  otpLimiter,
   loginLimiters,
   loginStatusLimiter,
   getLoginBlockStatus,

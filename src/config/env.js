@@ -60,11 +60,25 @@ module.exports = {
     (process.env.VERCEL || process.env.NODE_ENV === "production" ? "supabase" : "memory")
   ).toLowerCase(),
 
-  // CATATAN MIGRASI SUPABASE AUTH: konfigurasi `jwt.*` (JWT_ACCESS_SECRET, dst),
-  // `smtp.*` (SMTP_HOST, dst), dan `passwordReset.*` sudah TIDAK dipakai lagi sejak
-  // migrasi ke Supabase Auth bawaan — session token dan pengiriman email reset
-  // password sekarang sepenuhnya ditangani oleh Supabase (lihat CHANGELOG.md).
-  // Env var lama boleh dihapus dari .env, sudah tidak dibaca di mana pun.
+  // CATATAN MIGRASI SUPABASE AUTH: konfigurasi `jwt.*` (JWT_ACCESS_SECRET, dst) dan
+  // `passwordReset.*` sudah TIDAK dipakai lagi sejak migrasi ke Supabase Auth bawaan.
+  // `smtp.*` dipakai kembali khusus untuk email OTP verifikasi pendaftaran.
+
+  smtp: {
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: ["1", "true"].includes((process.env.SMTP_SECURE || "false").toLowerCase()),
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+    from: process.env.SMTP_FROM,
+  },
+
+  emailOtp: {
+    ttlSeconds: 5 * 60,
+    resendCooldownSeconds: 60,
+    maxAttempts: 5,
+    hashSecret: process.env.OTP_HASH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+  },
 
   midtrans: {
     serverKey: process.env.MIDTRANS_SERVER_KEY,
