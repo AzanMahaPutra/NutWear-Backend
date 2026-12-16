@@ -4,6 +4,7 @@ const reviewVoteRepository = require("../repositories/reviewVoteRepository");
 const productRepository = require("../repositories/productRepository");
 const notificationService = require("./notificationService");
 const { AppError } = require("../utils/AppError");
+const { pickCoverImage } = require("../utils/productCover");
 
 /**
  * UPDATE 7 — `purchaseInfo` diambil dari order_items (lewat order_item_id) yang
@@ -17,7 +18,8 @@ const { AppError } = require("../utils/AppError");
  * Review yang belum punya vote sama sekali otomatis fallback ke 0/0/null.
  */
 function toResponse(review, voteContext = {}) {
-  const productImages = (review.products?.product_images || []).sort((a, b) => a.sort_order - b.sort_order);
+  // Phase 2.1 — thumbnail produk di Review Admin = Cover Produk (aturan tunggal pickCoverImage).
+  const productCover = pickCoverImage(review.products?.product_images);
   const productVariants = review.products?.product_variants || [];
   const purchasedItem = review.order_items || null;
   const { voteCounts, myVote } = voteContext;
@@ -27,7 +29,7 @@ function toResponse(review, voteContext = {}) {
     productId: review.product_id,
     productName: review.products?.nama_produk,
     productSku: productVariants[0]?.sku ?? null,
-    productThumbnail: productImages[0]?.image_url ?? null,
+    productThumbnail: productCover?.image_url ?? null,
     userName: review.users?.nama_lengkap,
     rating: review.rating,
     comment: review.comment,

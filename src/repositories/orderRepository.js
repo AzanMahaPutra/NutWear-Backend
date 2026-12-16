@@ -6,7 +6,7 @@ const ORDER_SELECT = `
   order_items ( id, variant_id, product_id, quantity, price,
     product_name, product_slug, variant_sku, variant_ukuran, variant_warna, image_url,
     product_variants ( ukuran, warna, sku,
-      products ( nama_produk, slug, product_images ( image_url, sort_order ) )
+      products ( nama_produk, slug, product_images ( id, image_url, sort_order, warna, is_cover ) )
     )
   ),
   payments ( * ),

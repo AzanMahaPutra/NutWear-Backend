@@ -165,7 +165,7 @@ async function findInventory({ search, status, minimumStock, page = 1, pageSize 
     .from("product_variants")
     .select(
       `id, ukuran, warna, sku, stok, product_id,
-      products!inner ( id, nama_produk, slug, is_active, product_images ( image_url, warna, sort_order ) )`,
+      products!inner ( id, nama_produk, slug, is_active, product_images ( id, image_url, warna, sort_order, is_cover ) )`,
       { count: "exact" }
     )
     .eq("products.is_active", true);
@@ -243,7 +243,7 @@ async function findProductWithVariants(productId) {
   const { data, error } = await supabase
     .from("products")
     .select(
-      `id, nama_produk, slug, is_active, product_images ( image_url, sort_order ),
+      `id, nama_produk, slug, is_active, product_images ( id, image_url, sort_order, warna, is_cover ),
       product_variants ( id, ukuran, warna, sku, stok )`
     )
     .eq("id", productId)

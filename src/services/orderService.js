@@ -10,6 +10,7 @@ const shippingService = require("./shippingService");
 const notificationService = require("./notificationService");
 const midtrans = require("../utils/midtrans");
 const { AppError } = require("../utils/AppError");
+const { pickCoverImage } = require("../utils/productCover");
 const promo = require("../utils/promo");
 const env = require("../config/env");
 
@@ -32,9 +33,8 @@ function toResponse(order) {
     status: order.status,
     createdAt: order.created_at,
     items: (order.order_items || []).map((oi) => {
-      const variantThumbnail = (oi.product_variants?.products?.product_images || []).sort(
-        (a, b) => a.sort_order - b.sort_order
-      )[0]?.image_url;
+      // Phase 2.1 — fallback thumbnail (item tanpa snapshot) memakai aturan cover yang sama.
+      const variantThumbnail = pickCoverImage(oi.product_variants?.products?.product_images)?.image_url;
 
       // UPDATE 7 — Sistem Ulasan Produk berbasis Pesanan: sertakan productId
       // (snapshot, independen dari variant_id yang bisa NULL) & ulasan yang
@@ -153,7 +153,7 @@ async function checkout(userId, { addressId, cartItemIds }) {
     totalPrice += hargaSaatIni * item.quantity;
     totalWeight += shippingService.DEFAULT_ITEM_WEIGHT_GRAM * item.quantity;
 
-    const thumbnail = (product.product_images || []).sort((a, b) => a.sort_order - b.sort_order)[0]?.image_url ?? null;
+    const thumbnail = pickCoverImage(product.product_images)?.image_url ?? null;
 
     validatedItems.push({
       variantId: variant.id,

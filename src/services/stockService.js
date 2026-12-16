@@ -1,6 +1,7 @@
 const stockRepository = require("../repositories/stockRepository");
 const productRepository = require("../repositories/productRepository");
 const { AppError } = require("../utils/AppError");
+const { pickCoverImage } = require("../utils/productCover");
 
 /**
  * Business logic penyesuaian stok manual oleh admin (mis. restock, koreksi stok opname).
@@ -116,8 +117,8 @@ function pickVariantImage(images, warna) {
   if (!images || images.length === 0) return null;
   const byColor = images.find((img) => img.warna && img.warna.toLowerCase() === String(warna).toLowerCase());
   if (byColor) return byColor.image_url;
-  const sorted = [...images].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  return sorted[0]?.image_url ?? null;
+  // Phase 2.1 — tanpa foto warna yang cocok, pakai Cover Produk (bukan foto galeri pertama).
+  return pickCoverImage(images)?.image_url ?? null;
 }
 
 /**
@@ -247,7 +248,6 @@ async function getInventoryProductDetail(productId) {
   if (!product) throw new AppError("Produk tidak ditemukan", 404);
 
   const minimumStock = await stockRepository.getMinimumStock();
-  const images = [...(product.product_images || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
   const variants = (product.product_variants || [])
     .map((v) => ({
@@ -264,7 +264,7 @@ async function getInventoryProductDetail(productId) {
     productId: product.id,
     namaProduk: product.nama_produk,
     slug: product.slug,
-    imageUrl: images[0]?.image_url ?? null,
+    imageUrl: pickCoverImage(product.product_images)?.image_url ?? null,
     minimumStock,
     variants,
   };

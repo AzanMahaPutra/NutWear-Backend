@@ -61,7 +61,7 @@ async function findAll({ rating, productId, categoryId, search } = {}) {
       products!inner (
         nama_produk,
         category_id,
-        product_images ( image_url, sort_order ),
+        product_images ( id, image_url, sort_order, warna, is_cover ),
         product_variants ( sku )
       ),
       order_items ( product_name, variant_ukuran, variant_warna, quantity ),
