@@ -9,6 +9,7 @@
  * 3. Pencegahan CSV/formula injection (OWASP): teks yang (setelah spasi di depan) diawali
  *    `=`, `+`, `-`, `@`, atau diawali karakter TAB diberi awalan `'` sehingga Excel/
  *    LibreOffice/Sheets menganggapnya teks biasa, bukan rumus.
+ *    Pengecualian: teks persis "-" (placeholder kosong) ditulis apa adanya.
  * 4. Awal file: BOM UTF-8 (Excel membaca huruf non-ASCII dengan benar) + petunjuk
  *    `sep=,` supaya Excel dengan pengaturan regional Indonesia (pemisah daftar `;`) tetap
  *    memecah kolom berdasarkan koma.
@@ -19,6 +20,9 @@ const SEP_HINT = "sep=,";
 const EOL = "\r\n";
 
 function neutralizeFormula(text) {
+  // "-" tunggal = placeholder "tidak ada data" (mis. email kosong). Tidak bisa membentuk rumus,
+  // dan tanpa pengecualian ini Excel akan menampilkan awalan "'" yang terlihat di tiap sel kosong.
+  if (text === "-") return text;
   const trimmedStart = text.replace(/^[\s ]+/, "");
   if (/^[=+\-@]/.test(trimmedStart) || /^\t/.test(text)) {
     return `'${text}`;

@@ -6,7 +6,7 @@ const CART_SELECT = `
   product_variants (
     id, ukuran, warna, sku, stok,
     products ( id, nama_produk, slug, harga, harga_promo, harga_promo_color, promo_mulai, promo_selesai,
-      product_images ( image_url, sort_order )
+      product_images ( id, image_url, sort_order, warna, is_cover )
     )
   )
 `;

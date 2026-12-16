@@ -5,6 +5,7 @@ const notificationService = require("./notificationService");
 const { AppError } = require("../utils/AppError");
 const { slugify } = require("../utils/slugify");
 const promo = require("../utils/promo");
+const { pickCoverImage, hasColor } = require("../utils/productCover");
 
 const ALLOWED_GENDERS = ["pria", "wanita", "uniseks"];
 
@@ -55,7 +56,6 @@ function toResponse(product) {
     isRecommended: product.is_recommended ?? false,
     genders: Array.isArray(product.genders) && product.genders.length > 0 ? product.genders : ["uniseks"],
     deskripsi: product.deskripsi,
-    berat: product.berat,
     isActive: product.is_active,
     createdAt: product.created_at,
     // UPDATE 5 — Detail Produk dapat Dikelola per Produk. null/kosong ditangani
@@ -71,6 +71,9 @@ function toResponse(product) {
         imageUrl: img.image_url,
         sortOrder: img.sort_order,
         warna: img.warna ?? null,
+        // Phase 2 — true hanya untuk Cover Produk yang dipilih admin (foto per warna). Defensif:
+        // baris galeri (tanpa warna) tidak pernah dilaporkan sebagai cover walau datanya aneh.
+        isCover: img.is_cover === true && hasColor(img),
         // UPDATE 3 — dipakai frontend untuk menampilkan icon "Pasangan Produk"
         // pada foto gallery yang punya pasangan (product_image_pairs).
         hasPairs: (img.product_image_pairs || []).length > 0,
@@ -97,7 +100,7 @@ function toResponse(product) {
 
 function pairedProductToResponse(pair) {
   const p = pair.paired_product;
-  const cover = (p.product_images || []).sort((a, b) => a.sort_order - b.sort_order)[0];
+  const cover = pickCoverImage(p.product_images);
   return {
     id: p.id,
     namaProduk: p.nama_produk,
@@ -114,8 +117,7 @@ function pairedProductToResponse(pair) {
  */
 function pairedImageProductToResponse(pair) {
   const p = pair.paired_product;
-  const images = (p.product_images || []).sort((a, b) => a.sort_order - b.sort_order);
-  const cover = images[0];
+  const cover = pickCoverImage(p.product_images);
   const isPromoActive = promo.isPromoActive(p);
   return {
     id: p.id,
@@ -221,7 +223,6 @@ async function updateProduct(id, payload) {
     ...(typeof payload.isRecommended === "boolean" && { is_recommended: payload.isRecommended }),
     ...(normalizedGenders && { genders: normalizedGenders }),
     ...(payload.deskripsi && { deskripsi: payload.deskripsi }),
-    ...(payload.berat !== undefined && { berat: payload.berat }),
     ...(typeof payload.isActive === "boolean" && { is_active: payload.isActive }),
     // UPDATE 5 — Detail Produk dapat Dikelola per Produk (opsional, boleh dikosongkan lagi).
     ...(payload.detailInfo !== undefined && { detail_info: payload.detailInfo || null }),
@@ -288,6 +289,31 @@ async function reorderProductImages(productId, orderedIds) {
   if (!existing) throw new AppError("Produk tidak ditemukan", 404);
   await productRepository.reorderGalleryImages(productId, orderedIds);
   // Hanya `images` yang dikembalikan, jadi tidak perlu menghitung rating/terjual lagi.
+  const fresh = await productRepository.findById(productId);
+  if (!fresh) throw new AppError("Produk tidak ditemukan", 404);
+  return toResponse(fresh).images;
+}
+
+/**
+ * Phase 2 — pilih Cover Produk. Urutan validasi: produk ada -> foto ada -> foto milik produk ini ->
+ * foto per warna (bukan galeri). Pengecekan awal memberi pesan error yang jelas; pengecekan yang SAMA
+ * diulang atomik di fungsi database (set_product_cover_image) supaya aman dari balapan (mis. foto
+ * dihapus admin lain di antara cek dan update). Mengembalikan seluruh `images` produk (bentuk sama
+ * dengan Product API, termasuk isCover) supaya UI tinggal menggantikan state-nya.
+ */
+async function setProductCoverImage(productId, imageId) {
+  const product = await productRepository.findById(productId);
+  if (!product) throw new AppError("Produk tidak ditemukan", 404);
+
+  const image = await productRepository.findImageById(imageId);
+  if (!image) throw new AppError("Foto tidak ditemukan", 404);
+  if (image.product_id !== productId) throw new AppError("Foto tidak ditemukan pada produk ini", 404);
+  if (!hasColor(image)) {
+    throw new AppError("Hanya foto per warna yang dapat dijadikan cover. Foto galeri tidak bisa menjadi cover.", 400);
+  }
+
+  await productRepository.setCoverImage(productId, imageId);
+
   const fresh = await productRepository.findById(productId);
   if (!fresh) throw new AppError("Produk tidak ditemukan", 404);
   return toResponse(fresh).images;
@@ -499,6 +525,7 @@ module.exports = {
   deleteProduct,
   addProductImage,
   reorderProductImages,
+  setProductCoverImage,
   removeProductImage,
   addProductFeature,
   updateProductFeature,

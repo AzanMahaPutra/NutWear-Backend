@@ -9,6 +9,7 @@ const {
   pairValidator,
   imagePairValidator,
   imageReorderValidator,
+  imageCoverValidator,
 } = require("../validators/productValidator");
 const { handleValidation } = require("../middlewares/handleValidation");
 const { requireAuth, requireRole } = require("../middlewares/authMiddleware");
@@ -51,6 +52,14 @@ router.patch(
   imageReorderValidator,
   handleValidation,
   productController.reorderImages
+);
+// Admin — Cover Produk (Phase 2). Hanya foto per warna yang boleh jadi cover; penggantian atomik di database.
+router.patch(
+  "/:id/images/:imageId/cover",
+  adminOnly,
+  imageCoverValidator,
+  handleValidation,
+  productController.setCoverImage
 );
 router.delete("/images/:imageId", adminOnly, productController.removeImage);
 

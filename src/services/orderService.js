@@ -151,7 +151,7 @@ async function checkout(userId, { addressId, cartItemIds }) {
     // yang ditampilkan di Card Produk/Detail Produk/Cart saat item ini dimasukkan.
     const hargaSaatIni = promo.getEffectivePrice(product);
     totalPrice += hargaSaatIni * item.quantity;
-    totalWeight += (product.berat || 200) * item.quantity;
+    totalWeight += shippingService.DEFAULT_ITEM_WEIGHT_GRAM * item.quantity;
 
     const thumbnail = (product.product_images || []).sort((a, b) => a.sort_order - b.sort_order)[0]?.image_url ?? null;
 

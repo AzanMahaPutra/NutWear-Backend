@@ -5,6 +5,9 @@
  * tinggal diganti isinya untuk memanggil API ekspedisi tanpa mengubah pemanggil
  * (orderService) sama sekali.
  */
+// Berat asumsi per item untuk ongkir flat. Sama dengan nilai yang sudah dipakai checkout sebelumnya.
+const DEFAULT_ITEM_WEIGHT_GRAM = 200;
+
 function calculateShippingCost(totalWeightGram) {
   if (totalWeightGram <= 0) return 0;
   const base = 15000;
@@ -12,4 +15,4 @@ function calculateShippingCost(totalWeightGram) {
   return base + perExtraKg * 5000;
 }
 
-module.exports = { calculateShippingCost };
+module.exports = { calculateShippingCost, DEFAULT_ITEM_WEIGHT_GRAM };

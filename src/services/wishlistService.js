@@ -1,10 +1,11 @@
 const wishlistRepository = require("../repositories/wishlistRepository");
 const { AppError } = require("../utils/AppError");
 const promo = require("../utils/promo");
+const { pickCoverImage } = require("../utils/productCover");
 
 function toResponse(item) {
   const product = item.products;
-  const cover = (product?.product_images || []).sort((a, b) => a.sort_order - b.sort_order)[0];
+  const cover = pickCoverImage(product?.product_images);
   return {
     id: item.id,
     productId: product?.id,

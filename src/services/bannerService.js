@@ -66,6 +66,8 @@ function toResponse(b) {
             heading: b.offer_heading,
           }
         : null,
+    // Banner lama / kolom belum termigrasi -> ON (perilaku lama).
+    ctaEnabled: b.cta_enabled !== false,
     cta: {
       text: b.cta_text,
       link: b.cta_link,
@@ -157,6 +159,7 @@ function buildFieldsFromPayload(payload) {
     offer_end_date: nullableDate("offerEndDate"),
     offer_color: str("offerColor"),
     offer_heading: str("offerHeading"),
+    cta_enabled: bool("ctaEnabled"),
     cta_text: str("ctaText"),
     cta_link: str("ctaLink"),
     cta_bg_color: str("ctaBgColor"),
@@ -175,8 +178,27 @@ function buildFieldsFromPayload(payload) {
     product_id: nullableStr("productId"),
   };
 
+  // CTA OFF: teks/link kosong boleh disimpan apa adanya (str() di atas membuang "").
+  if (fields.cta_enabled === false) {
+    if (payload.ctaText !== undefined) fields.cta_text = String(payload.ctaText ?? "");
+    if (payload.ctaLink !== undefined) fields.cta_link = String(payload.ctaLink ?? "");
+  }
+
   Object.keys(fields).forEach((key) => fields[key] === undefined && delete fields[key]);
   return fields;
+}
+
+/**
+ * Update parsial: kalau menyentuh CTA dan hasil akhirnya ON, teks & link (gabungan data baru +
+ * tersimpan) harus terisi. Update lain (mis. toggle aktif) tidak diperiksa.
+ */
+function assertCtaComplete(existing, fields) {
+  const touchesCta = ["cta_enabled", "cta_text", "cta_link"].some((key) => key in fields);
+  if (!touchesCta || (fields.cta_enabled ?? existing.cta_enabled) === false) return;
+  const filled = (key) => String(fields[key] ?? existing[key] ?? "").trim() !== "";
+  if (!filled("cta_text") || !filled("cta_link")) {
+    throw new AppError("Teks dan link tombol CTA wajib diisi saat tombol diaktifkan", 400);
+  }
 }
 
 async function createBanner(payload, files) {
@@ -197,6 +219,11 @@ async function createBanner(payload, files) {
     fields.brand_logo_path = uploadedLogo.path;
   }
   if (fields.is_active === undefined) fields.is_active = true;
+  // Kolom teks/link diisi string kosong saat CTA OFF tanpa nilai.
+  if (fields.cta_enabled === false) {
+    fields.cta_text ??= "";
+    fields.cta_link ??= "";
+  }
   if (fields.sort_order === undefined) fields.sort_order = await bannerRepository.getNextSortOrder();
 
   const banner = await bannerRepository.create(fields);
@@ -206,6 +233,7 @@ async function createBanner(payload, files) {
 async function updateBanner(id, payload, files = {}) {
   const existing = await getBannerRawById(id);
   const fields = buildFieldsFromPayload(payload);
+  assertCtaComplete(existing, fields);
 
   if (files.backgroundImage?.[0]) {
     const bgFile = files.backgroundImage[0];

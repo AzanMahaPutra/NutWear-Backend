@@ -91,6 +91,13 @@ const reorderImages = asyncHandler(async (req, res) => {
   return successResponse(res, { message: "Urutan galeri berhasil diperbarui", data: images });
 });
 
+// Phase 2 — pilih Cover Produk (hanya foto per warna). Kepemilikan & jenis foto divalidasi di service
+// dan diulang atomik di database.
+const setCoverImage = asyncHandler(async (req, res) => {
+  const images = await productService.setProductCoverImage(req.params.id, req.params.imageId);
+  return successResponse(res, { message: "Cover produk berhasil diperbarui", data: images });
+});
+
 const removeImage = asyncHandler(async (req, res) => {
   await productService.removeProductImage(req.params.imageId);
   return successResponse(res, { message: "Gambar produk berhasil dihapus" });
@@ -184,6 +191,7 @@ module.exports = {
   removeVariant,
   uploadImage,
   reorderImages,
+  setCoverImage,
   removeImage,
   addFeature,
   updateFeature,

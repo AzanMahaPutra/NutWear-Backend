@@ -1,10 +1,17 @@
 const ExcelJS = require("exceljs");
 const transactionReportRepository = require("./../repositories/transactionReportRepository");
 const orderService = require("./orderService");
-const { PAYMENT_STATUS_LABEL, PAYMENT_TYPE_LABEL } = require("../constants/paymentLabels");
+const { PAYMENT_TYPE_LABEL } = require("../constants/paymentLabels");
 const { STATUS_GROUPS, ORDER_STATUS_LABEL, groupOfStatus } = require("../constants/transactionReport");
 const { AppError } = require("../utils/AppError");
 const { csvLine, csvPreamble } = require("../utils/csv");
+const {
+  EXPORT_COLUMNS,
+  EXPORT_HEADERS,
+  toUtcDate,
+  mapOrderToExportRows,
+  exportRowToValues,
+} = require("../utils/transactionExport");
 
 /**
  * UPDATE — Halaman Laporan Transaksi & Export Excel.
@@ -63,15 +70,6 @@ async function getReport(filters, { page, limit } = {}) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_DAILY_BUCKETS = 92; // lebih dari ini -> dikelompokkan per bulan
-
-/** `created_at` bertipe `timestamp` (tanpa zona) dari Postgres = waktu UTC; pastikan terbaca sebagai UTC. */
-function toUtcDate(value) {
-  if (!value) return null;
-  const text = String(value);
-  const hasZone = /(Z|[+-]\d{2}(:?\d{2})?)$/.test(text);
-  const date = new Date(hasZone ? text : `${text.replace(" ", "T")}Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
 
 const pad = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -255,58 +253,19 @@ const CSV_EXPORT_MAX_ROWS = 10000;
 const CSV_BATCH_SIZE = 500;
 
 /**
- * Kolom CSV — HANYA yang relevan untuk laporan transaksi. SENGAJA tidak menyertakan data
- * pribadi yang tidak diperlukan: email, nomor HP, dan alamat pengiriman tidak diekspor.
- * Yang ada hanya nama pelanggan (untuk rekonsiliasi). Tidak ada kolom diskon/voucher karena
- * model aktual belum memilikinya.
+ * PHASE 1 — CSV memakai struktur & pemetaan yang SAMA dengan Export Excel
+ * (utils/transactionExport.js): 16 kolom, satu baris per order item, data order/customer
+ * diulang di tiap baris. Tidak ada lagi pemetaan CSV tersendiri.
  */
-const CSV_HEADERS = [
-  "Nomor Transaksi",
-  "Tanggal (UTC)",
-  "Nama Pelanggan",
-  "Status Pesanan",
-  "Status Pembayaran",
-  "Metode Pembayaran",
-  "Jumlah Item",
-  "Produk",
-  "Subtotal Produk (Rp)",
-  "Ongkos Kirim (Rp)",
-  "Total (Rp)",
-  "Dihitung Sebagai Pendapatan",
-];
+const CSV_HEADERS = EXPORT_HEADERS;
 
-function formatUtcDateTime(value) {
-  const date = toUtcDate(value);
-  if (!date) return "";
-  return `${dayKey(date)} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+/** Satu order -> baris-baris CSV (array nilai, satu array per order item). */
+function orderToCsvRows(order) {
+  return mapOrderToExportRows(order).map(exportRowToValues);
 }
 
-/** Satu transaksi = satu baris CSV. Hanya MEMBACA data order — tidak ada perubahan status. */
-function orderToCsvRow(order) {
-  const items = Array.isArray(order.order_items) ? order.order_items : [];
-  const payment = Array.isArray(order.payments) ? order.payments[0] : order.payments;
-  const itemCount = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-  const productSummary = items
-    .map((item) => {
-      const name = item.product_name ?? item.product_variants?.products?.nama_produk ?? "-";
-      return `${name} x${item.quantity || 0}`;
-    })
-    .join("; ");
-
-  return [
-    order.id,
-    formatUtcDateTime(order.created_at),
-    order.users?.nama_lengkap ?? "-",
-    ORDER_STATUS_LABEL[order.status] ?? order.status,
-    payment?.transaction_status ? (PAYMENT_STATUS_LABEL[payment.transaction_status] ?? payment.transaction_status) : "-",
-    payment?.payment_type ? (PAYMENT_TYPE_LABEL[payment.payment_type] ?? payment.payment_type) : "-",
-    itemCount,
-    productSummary,
-    order.total_price ?? 0,
-    order.shipping_cost ?? 0,
-    order.grand_total ?? 0,
-    groupOfStatus(order.status) === "paid" ? "Ya" : "Tidak",
-  ];
+function writeOrderCsv(res, order) {
+  orderToCsvRows(order).forEach((values) => res.write(csvLine(values)));
 }
 
 /**
@@ -327,7 +286,7 @@ async function prepareCsvExport({ mode, ids, filters }) {
       total: orders.length,
       async writeTo(res) {
         res.write(csvPreamble(CSV_HEADERS));
-        orders.forEach((order) => res.write(csvLine(orderToCsvRow(order))));
+        orders.forEach((order) => writeOrderCsv(res, order));
       },
     };
   }
@@ -348,85 +307,22 @@ async function prepareCsvExport({ mode, ids, filters }) {
       res.write(csvPreamble(CSV_HEADERS));
       for (let page = 1; ; page += 1) {
         const batch = await transactionReportRepository.findOrdersBatch(filters, search, page, CSV_BATCH_SIZE);
-        batch.forEach((order) => res.write(csvLine(orderToCsvRow(order))));
+        batch.forEach((order) => writeOrderCsv(res, order));
         if (batch.length < CSV_BATCH_SIZE) break;
       }
     },
   };
 }
 
-const EXCEL_HEADERS = [
-  { header: "Order ID", key: "orderId", width: 24 },
-  { header: "Tanggal", key: "tanggal", width: 14 },
-  { header: "Nama Customer", key: "namaCustomer", width: 22 },
-  { header: "Email", key: "email", width: 26 },
-  { header: "Nomor HP", key: "noHp", width: 16 },
-  { header: "Produk", key: "produk", width: 28 },
-  { header: "Warna", key: "warna", width: 12 },
-  { header: "Ukuran", key: "ukuran", width: 10 },
-  { header: "Jumlah", key: "jumlah", width: 10 },
-  { header: "Harga", key: "harga", width: 14 },
-  { header: "Subtotal", key: "subtotal", width: 14 },
-  { header: "Ongkos Kirim", key: "ongkir", width: 14 },
-  { header: "Diskon", key: "diskon", width: 12 },
-  { header: "Grand Total", key: "grandTotal", width: 16 },
-  { header: "Metode Pembayaran", key: "metodePembayaran", width: 22 },
-  { header: "Status Pembayaran", key: "statusPembayaran", width: 20 },
-];
-
-function formatDateForExcel(isoString) {
-  const d = new Date(isoString);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
-}
-
 /**
- * Menulis satu order (beserta seluruh order_items-nya) sebagai baris-baris Excel.
- * Data order/pengiriman/pembayaran DIULANG di setiap baris produk (denormalized)
- * supaya tiap baris Excel tetap bisa berdiri sendiri saat difilter/dijumlah admin
- * di Excel, sesuai daftar kolom yang diminta dokumen (Order ID s.d. Status Pembayaran
- * pada tiap baris).
+ * Menulis satu order (beserta seluruh order_items-nya) sebagai baris-baris Excel memakai
+ * pemetaan bersama (mapOrderToExportRows) — sama persis dengan yang dipakai CSV.
  *
- * CATATAN — Diskon & Voucher: skema database project ini (`orders`/`order_items`)
- * belum punya kolom diskon/voucher sama sekali (lihat backend/src/database/schema.sql).
- * Mengikuti aturan "jangan melakukan refactor besar" & "gunakan struktur database yang
- * sudah ada", kolom "Diskon" tetap ditampilkan sesuai permintaan tapi diisi Rp0 (belum
- * ada fitur diskon/voucher berjalan) — bukan mengarang data atau membuat skema baru.
- * Kolom "Voucher" pada dokumen digabung ke catatan yang sama, lihat CHANGELOG.md.
+ * CATATAN — Diskon & Voucher: skema database (`orders`/`order_items`) belum punya kolom
+ * diskon/voucher, jadi kolom "Diskon" tetap diisi 0 (lihat mapOrderToExportRows).
  */
 function writeOrderRows(worksheet, order) {
-  const items = order.order_items && order.order_items.length > 0 ? order.order_items : [null];
-  const customerName = order.users?.nama_lengkap ?? "-";
-  const customerEmail = order.users?.email ?? "-";
-  const customerPhone = order.users?.no_hp ?? "-";
-  const payment = Array.isArray(order.payments) ? order.payments[0] : order.payments;
-  const paymentType = payment?.payment_type ? (PAYMENT_TYPE_LABEL[payment.payment_type] ?? payment.payment_type) : "-";
-  const paymentStatus = payment?.transaction_status
-    ? (PAYMENT_STATUS_LABEL[payment.transaction_status] ?? payment.transaction_status)
-    : "-";
-
-  items.forEach((item) => {
-    worksheet
-      .addRow({
-        orderId: order.id,
-        tanggal: formatDateForExcel(order.created_at),
-        namaCustomer: customerName,
-        email: customerEmail,
-        noHp: customerPhone,
-        produk: item?.product_name ?? item?.product_variants?.products?.nama_produk ?? "-",
-        warna: item?.variant_warna ?? item?.product_variants?.warna ?? "-",
-        ukuran: item?.variant_ukuran ?? item?.product_variants?.ukuran ?? "-",
-        jumlah: item?.quantity ?? 0,
-        harga: item?.price ?? 0,
-        subtotal: item ? item.price * item.quantity : 0,
-        ongkir: order.shipping_cost,
-        diskon: 0,
-        grandTotal: order.grand_total,
-        metodePembayaran: paymentType,
-        statusPembayaran: paymentStatus,
-      })
-      .commit();
-  });
+  mapOrderToExportRows(order).forEach((row) => worksheet.addRow(row).commit());
 }
 
 /**
@@ -439,7 +335,7 @@ function writeOrderRows(worksheet, order) {
 async function exportToExcel(res, filters) {
   const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true });
   const worksheet = workbook.addWorksheet("Laporan Transaksi");
-  worksheet.columns = EXCEL_HEADERS;
+  worksheet.columns = EXPORT_COLUMNS;
   worksheet.getRow(1).font = { bold: true };
 
   let page = 1;
@@ -484,7 +380,7 @@ module.exports = {
   getReport,
   getAnalytics,
   prepareCsvExport,
-  orderToCsvRow,
+  orderToCsvRows,
   CSV_HEADERS,
   CSV_EXPORT_MAX_ROWS,
   exportToExcel,

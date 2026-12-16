@@ -302,8 +302,17 @@ async function sumPaidItemQuantity(filters = {}) {
 
 
 /**
- * Dipertahankan untuk Export Excel yang sudah ada (transactionReportService.exportToExcel).
- * Perilaku tidak berubah: hanya transaksi berhasil dibayar, urut tanggal naik.
+ * Export Excel (transactionReportService.exportToExcel).
+ *
+ * CAKUPAN TRANSAKSI (sinkron dengan CSV — jangan diubah sepihak):
+ *   - Excel : filter tanggal (buildReportDateRange) + status "paid". Search & sorting tabel
+ *             TIDAK dipakai; urut tanggal naik.
+ *   - CSV   : findOrdersBatch/countOrders -> applyListFilters = filter tanggal + statusGroup
+ *             (default "paid") + search, urut sesuai tabel.
+ *   Untuk filter ekuivalen (tanggal sama, statusGroup "paid", tanpa search) kedua jalur memilih
+ *   himpunan transaksi yang SAMA; keduanya memakai buildReportDateRange & PAID_ORDER_STATUSES.
+ *   `id` ditambahkan sebagai pembeda urutan supaya pagination batch stabil (tidak ada baris
+ *   terlewat/ganda saat created_at kembar) — tidak mengubah transaksi mana yang ikut.
  */
 async function findPaidOrdersBatch(filters, page, batchSize) {
   let query = supabase.from("orders").select(ORDER_SELECT);
@@ -311,7 +320,7 @@ async function findPaidOrdersBatch(filters, page, batchSize) {
 
   const from = (page - 1) * batchSize;
   const to = from + batchSize - 1;
-  query = query.order("created_at", { ascending: true }).range(from, to);
+  query = query.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to);
 
   const { data, error } = await query;
   if (error) throw new AppError(error.message, 500);

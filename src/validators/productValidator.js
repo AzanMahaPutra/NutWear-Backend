@@ -4,7 +4,6 @@ const productValidator = [
   body("namaProduk").trim().isLength({ min: 3 }).withMessage("Nama produk minimal 3 karakter"),
   body("categoryId").isUUID().withMessage("Kategori tidak valid"),
   body("harga").isInt({ min: 100 }).withMessage("Harga tidak valid"),
-  body("berat").isInt({ min: 1 }).withMessage("Berat tidak valid"),
   body("deskripsi").optional().isString(),
   body("hargaPromo").optional({ nullable: true, checkFalsy: true }).isInt({ min: 0 }).withMessage("Harga promo tidak valid"),
   body("hargaPromoColor").optional({ checkFalsy: true }).isString(),
@@ -80,7 +79,14 @@ const imageReorderValidator = [
     .withMessage("Daftar urutan berisi id ganda"),
 ];
 
+/** Phase 2 — PATCH /products/:id/images/:imageId/cover (tanpa body). */
+const imageCoverValidator = [
+  param("id").isUUID().withMessage("Produk tidak valid"),
+  param("imageId").isUUID().withMessage("Foto tidak valid"),
+];
+
 module.exports = {
+  imageCoverValidator,
   imageReorderValidator,
   productValidator,
   variantValidator,

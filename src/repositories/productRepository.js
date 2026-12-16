@@ -3,7 +3,7 @@ const { AppError } = require("../utils/AppError");
 
 const PRODUCT_SELECT = `
   *,
-  product_images ( id, image_url, image_path, sort_order, warna, product_image_pairs ( id ) ),
+  product_images ( id, image_url, image_path, sort_order, warna, is_cover, product_image_pairs ( id ) ),
   product_variants ( id, ukuran, warna, sku, stok ),
   product_features ( id, image_url, deskripsi, sort_order )
 `;
@@ -63,7 +63,6 @@ async function create(fields) {
       is_recommended: fields.isRecommended ?? false,
       genders: Array.isArray(fields.genders) && fields.genders.length > 0 ? fields.genders : ["uniseks"],
       deskripsi: fields.deskripsi,
-      berat: fields.berat,
       is_active: fields.isActive ?? true,
       // UPDATE 5 — Detail Produk dapat Dikelola per Produk (opsional, boleh kosong).
       detail_info: fields.detailInfo || null,
@@ -152,6 +151,23 @@ async function reorderGalleryImages(productId, orderedIds) {
   throw new AppError(error.message, 500);
 }
 
+/**
+ * Jadikan satu foto per warna sebagai Cover Produk, atomik lewat fungsi Postgres
+ * `set_product_cover_image` (menonaktifkan cover lama + mengaktifkan yang baru dalam SATU transaksi).
+ * Lihat database/migrations/20261216_add_product_cover_image.sql.
+ */
+async function setCoverImage(productId, imageId) {
+  const { error } = await supabase.rpc("set_product_cover_image", { p_product_id: productId, p_image_id: imageId });
+  if (!error) return true;
+
+  const msg = error.message || "";
+  if (msg.includes("COVER_PRODUCT_NOT_FOUND")) throw new AppError("Produk tidak ditemukan", 404);
+  if (msg.includes("COVER_IMAGE_NOT_FOUND")) throw new AppError("Foto tidak ditemukan pada produk ini", 404);
+  if (msg.includes("COVER_GALLERY_ONLY"))
+    throw new AppError("Hanya foto per warna yang dapat dijadikan cover. Foto galeri tidak bisa menjadi cover.", 400);
+  throw new AppError(error.message, 500);
+}
+
 async function deleteImage(imageId) {
   const { error } = await supabase.from("product_images").delete().eq("id", imageId);
   if (error) throw new AppError(error.message, 500);
@@ -167,7 +183,7 @@ async function findImageWithProduct(imageId) {
     .from("product_images")
     .select(
       `
-      id, product_id, image_url, sort_order, warna,
+      id, product_id, image_url, sort_order, warna, is_cover,
       product:products ( id, nama_produk, slug, harga )
     `
     )
@@ -285,7 +301,7 @@ async function findPairsByProductId(productId) {
       paired_product_id,
       paired_product:products!product_pairs_paired_product_id_fkey (
         id, nama_produk, slug, harga,
-        product_images ( id, image_url, sort_order, warna )
+        product_images ( id, image_url, sort_order, warna, is_cover )
       )
     `
     )
@@ -328,7 +344,7 @@ async function findImagePairsByImageId(imageId) {
       paired_product:products!product_image_pairs_paired_product_id_fkey (
         id, nama_produk, slug, harga, harga_promo, harga_promo_color,
         promo_mulai, promo_selesai, is_new_arrival,
-        product_images ( id, image_url, sort_order, warna )
+        product_images ( id, image_url, sort_order, warna, is_cover )
       )
     `
     )
@@ -458,6 +474,7 @@ module.exports = {
   findColorImage,
   deleteImage,
   reorderGalleryImages,
+  setCoverImage,
   addFeature,
   findFeatureById,
   findFeaturesByProductId,

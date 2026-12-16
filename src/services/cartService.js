@@ -2,6 +2,7 @@ const cartRepository = require("../repositories/cartRepository");
 const productRepository = require("../repositories/productRepository");
 const { AppError } = require("../utils/AppError");
 const promo = require("../utils/promo");
+const { pickCoverImage } = require("../utils/productCover");
 
 /**
  * UPDATE 3 — Perbaikan bug harga promo di Cart.
@@ -21,7 +22,7 @@ const promo = require("../utils/promo");
 function toResponse(item) {
   const variant = item.product_variants;
   const product = variant?.products;
-  const cover = (product?.product_images || []).sort((a, b) => a.sort_order - b.sort_order)[0];
+  const cover = pickCoverImage(product?.product_images);
   const isPromoActive = promo.isPromoActive(product);
 
   return {

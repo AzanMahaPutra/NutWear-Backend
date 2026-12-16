@@ -4,6 +4,10 @@ const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
 const WEIGHTS = ["normal", "medium", "semibold", "bold"];
 const SIZES = ["small", "medium", "large"];
 
+// Multipart mengirim boolean sebagai string; hanya true/false yang diterima.
+const isCtaOff = (req) => req.body.ctaEnabled === false || req.body.ctaEnabled === "false";
+const whenCtaOn = (_value, { req }) => !isCtaOff(req);
+
 /**
  * Field opsional yang sama untuk create & update (hanya divalidasi jika dikirim).
  */
@@ -36,6 +40,12 @@ const optionalFields = [
   body("offerColor").optional({ checkFalsy: true }).isString(),
   body("offerHeading").optional({ checkFalsy: true }).isIn(HEADINGS),
 
+  body("ctaEnabled")
+    .optional()
+    .custom((v) => [true, false, "true", "false"].includes(v))
+    .withMessage("Status tombol CTA tidak valid"),
+  body("ctaText").optional({ nullable: true }).isString().withMessage("Teks tombol CTA tidak valid"),
+  body("ctaLink").optional({ nullable: true }).isString().withMessage("Link tombol CTA tidak valid"),
   body("ctaBgColor").optional({ checkFalsy: true }).isString(),
   body("ctaTextColor").optional({ checkFalsy: true }).isString(),
   body("ctaRadius").optional({ checkFalsy: true }).isInt({ min: 0 }),
@@ -60,8 +70,8 @@ const bannerCreateValidator = [
   body("titleText").trim().isLength({ min: 1 }).withMessage("Judul banner wajib diisi"),
   body("priceNormal").isInt({ min: 0 }).withMessage("Harga normal wajib diisi"),
   body("pricePromo").isInt({ min: 0 }).withMessage("Harga promo wajib diisi"),
-  body("ctaText").trim().isLength({ min: 1 }).withMessage("Teks tombol CTA wajib diisi"),
-  body("ctaLink").trim().isLength({ min: 1 }).withMessage("Link tombol CTA wajib diisi"),
+  body("ctaText").if(whenCtaOn).trim().isLength({ min: 1 }).withMessage("Teks tombol CTA wajib diisi"),
+  body("ctaLink").if(whenCtaOn).trim().isLength({ min: 1 }).withMessage("Link tombol CTA wajib diisi"),
   ...optionalFields,
 ];
 
@@ -69,8 +79,8 @@ const bannerUpdateValidator = [
   body("titleText").optional({ checkFalsy: true }).trim().isLength({ min: 1 }),
   body("priceNormal").optional({ checkFalsy: true }).isInt({ min: 0 }),
   body("pricePromo").optional({ checkFalsy: true }).isInt({ min: 0 }),
-  body("ctaText").optional({ checkFalsy: true }).trim().isLength({ min: 1 }),
-  body("ctaLink").optional({ checkFalsy: true }).trim().isLength({ min: 1 }),
+  body("ctaText").if(whenCtaOn).optional({ checkFalsy: true }).trim().isLength({ min: 1 }),
+  body("ctaLink").if(whenCtaOn).optional({ checkFalsy: true }).trim().isLength({ min: 1 }),
   ...optionalFields,
 ];
 
